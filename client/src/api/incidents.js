@@ -1,4 +1,4 @@
-import { buildQuery, request } from './client.js';
+import { ApiError, buildQuery, request } from './client.js';
 
 export async function listIncidents(params = {}, signal) {
   const res = await request(`/incidents${buildQuery(params)}`, { signal });

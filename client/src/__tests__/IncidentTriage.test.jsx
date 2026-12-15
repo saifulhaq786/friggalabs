@@ -7,6 +7,7 @@ import { IncidentTimeline } from '../components/incidents/IncidentTimeline.jsx';
 import { PostmortemEditor } from '../components/incidents/PostmortemEditor.jsx';
 import { RunbookDrawer } from '../components/incidents/RunbookDrawer.jsx';
 import { StatusTransitionBar } from '../components/incidents/StatusTransitionBar.jsx';
+import { ToastContainer } from '../components/layout/ToastContainer.jsx';
 import { ToastProvider } from '../context/ToastContext.jsx';
 
 vi.mock('../api/incidents.js', async () => {
@@ -16,6 +17,7 @@ vi.mock('../api/incidents.js', async () => {
     transitionIncidentStatus: vi.fn(),
     appendIncidentTimeline: vi.fn(),
     updateIncident: vi.fn(),
+    downloadIncidentPostmortem: vi.fn(),
   };
 });
 
@@ -252,6 +254,76 @@ describe('Incident Triage Workflows', () => {
       });
     });
     expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it('PostmortemEditor Download .md calls the export helper, triggers a jsdom-safe download, and toasts success', async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(['# Incident INC-107'], { type: 'text/markdown' });
+    vi.mocked(incidentsApi.downloadIncidentPostmortem).mockResolvedValueOnce({
+      blob,
+      filename: 'INC-107-postmortem.md',
+    });
+
+    const createObjectURL = vi.fn((value) => {
+      expect(value).toBe(blob);
+      return 'blob:mock-postmortem-url';
+    });
+    const revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+
+    try {
+      render(
+        <ToastProvider>
+          <PostmortemEditor incident={buildIncident()} onUpdated={vi.fn()} />
+          <ToastContainer />
+        </ToastProvider>
+      );
+
+      const downloadButton = screen.getByRole('button', { name: /download \.md/i });
+      expect(downloadButton).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /copy postmortem/i })).toBeInTheDocument();
+
+      await user.click(downloadButton);
+
+      await waitFor(() => {
+        expect(incidentsApi.downloadIncidentPostmortem).toHaveBeenCalledWith(
+          'inc-107',
+          'INC-107-postmortem.md'
+        );
+      });
+      expect(createObjectURL).toHaveBeenCalledWith(blob);
+      expect(clickSpy).toHaveBeenCalled();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-postmortem-url');
+      expect(await screen.findByText('Postmortem .md downloaded')).toBeInTheDocument();
+    } finally {
+      clickSpy.mockRestore();
+    }
+  });
+
+  it('PostmortemEditor Download .md surfaces 404 NOT_FOUND cleanly without downloading', async () => {
+    const user = userEvent.setup();
+    vi.mocked(incidentsApi.downloadIncidentPostmortem).mockRejectedValueOnce(
+      new ApiError('Incident not found', { status: 404, code: 'NOT_FOUND' })
+    );
+
+    const createObjectURL = vi.fn(() => 'blob:should-not-be-used');
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+
+    render(
+      <ToastProvider>
+        <PostmortemEditor incident={buildIncident()} onUpdated={vi.fn()} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /download \.md/i }));
+
+    expect((await screen.findAllByText('Incident not found')).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Download failed')).toBeInTheDocument();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /download \.md/i })).not.toBeDisabled();
   });
 
   it('RunbookDrawer persists checklist progress in localStorage, copies checklist, and logs runbook_applied', async () => {

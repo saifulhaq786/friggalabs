@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { Copy, Plus, Save, Trash2 } from 'lucide-react';
-import { updateIncident } from '../../api/incidents.js';
+import { Copy, Download, Plus, Save, Trash2 } from 'lucide-react';
+import { downloadIncidentPostmortem, updateIncident } from '../../api/incidents.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { formatPostmortemMarkdown } from '../../utils/markdownChecklist.js';
 import styles from './PostmortemEditor.module.css';
@@ -22,6 +22,7 @@ export function PostmortemEditor({ incident, onUpdated }) {
     normalizeActionItems(incident.actionItems)
   );
   const [saving, setSaving] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -58,6 +59,33 @@ export function PostmortemEditor({ incident, onUpdated }) {
         message: 'Clipboard access was blocked by the browser.',
         variant: 'error',
       });
+    }
+  };
+
+  const handleDownloadMarkdown = async () => {
+    setDownloading(true);
+    setError('');
+    try {
+      // Download exports the saved server postmortem. Copy above formats the local draft.
+      const { blob, filename } = await downloadIncidentPostmortem(
+        incident._id,
+        `${incident.incidentKey}-postmortem.md`
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      showToast({ title: 'Postmortem .md downloaded', variant: 'success' });
+    } catch (err) {
+      const message = err?.message || 'Unable to download postmortem.';
+      setError(message);
+      showToast({ title: 'Download failed', message, variant: 'error' });
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -107,14 +135,25 @@ export function PostmortemEditor({ incident, onUpdated }) {
               : 'Record findings and follow-up action items as they emerge.'}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={handleCopyMarkdown}
-        >
-          <Copy size={13} aria-hidden="true" />
-          <span>Copy Postmortem</span>
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleDownloadMarkdown}
+            disabled={downloading}
+          >
+            <Download size={13} aria-hidden="true" />
+            <span>{downloading ? 'Downloading…' : 'Download .md'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleCopyMarkdown}
+          >
+            <Copy size={13} aria-hidden="true" />
+            <span>Copy Postmortem</span>
+          </button>
+        </div>
       </div>
 
       <form className="form-stack" onSubmit={handleSave} noValidate>

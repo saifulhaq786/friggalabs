@@ -252,37 +252,138 @@ npm run test:client   # 5 test files, 15 component/workflow tests
 
 ## 8. AI Development Experience (CodeZero AI IDE / `frigga.code0`)
 
-> **TODO before final submission:** [CodeZero AI IDE (`frigga.code0`)](https://marketplace.visualstudio.com/items?itemName=frigga.code0) is installed in VS Code. Open this workspace in VS Code, connect an OpenRouter key or local coding agent CLI in CodeZero settings, run the 4 activities below using **Understand (Code Graph)**, **Planned mode**, and **Visual Git**, and summarize your firsthand experience here.
+This section was rewritten from work actually performed in the CodeZero session on this repository. It does not describe CodeZero activities that were not run here.
+
+### Code Graph and repository tracing
+
+CodeZero’s file-level dependency graph was queried for `server/src` and `client/src`, and the resulting file edges were checked against direct working-tree reads. The graph showed the expected server spine from the application and routers into controllers, services, validators, models, constants, and middleware, and the client spine from `IncidentDetailPage.jsx` into the incident components and API modules. The graph also reported a coverage gap for environment-derived service addresses; the Vite `/api` proxy and Express production-serving behaviour were therefore verified by reading `client/vite.config.js` and `server/src/app.js` directly rather than inferred from the graph.
+
+The architecture traced in this session was:
+
+- **Server request flow:** `server/src/app.js` mounts `/api` and the centralized error handlers; `server/src/routes/index.js` mounts the domain routers; `incidentRoutes.js` applies Zod validation and `asyncHandler` before `incidentController.js`; controllers read `req.validated` and delegate domain work to `incidentService.js`; services use Mongoose models and shared constants.
+- **Incident lifecycle:** `ALLOWED_TRANSITIONS` in `server/src/config/constants.js` permits `open → investigating|mitigated|resolved`, `investigating → mitigated|resolved`, `mitigated → resolved|investigating`, and `resolved → investigating`. `transitionIncidentStatus()` enforces that map, returns `409 INVALID_STATUS_TRANSITION` without mutation for disallowed moves, maintains/clears `mitigatedAt` and `resolvedAt`, appends a `status_change` timeline entry, and can update service health.
+- **Timeline logging:** embedded entries use `note`, `status_change`, and `runbook_applied`. Creation seeds a `null → open` status entry and optionally a runbook entry. Manual appends accept only `note` and `runbook_applied` through the validator; direct status edits through the generic update route are rejected with `400 USE_STATUS_ENDPOINT`.
+- **MTTR:** `analyticsService.js` uses one MongoDB `$facet` aggregation for status counts, active severity counts, and resolved-incident durations. Each MTTR sample clamps `resolvedAt − startedAt` at zero, the service averages those durations, converts the result to one-decimal minutes as `mttrMinutes`, and returns `null` with a zero sample size when no resolved incidents qualify.
+- **Incident detail UI:** `IncidentDetailPage.jsx` loads the incident by route parameter and composes the metadata strip, `StatusTransitionBar`, summary editor, `IncidentTimeline`, `PostmortemEditor`, `RunbookDrawer`, and delete confirmation. The editor’s Copy action formats the local unsaved draft; the new Download action fetches the saved server postmortem.
+- **Service safe-delete handling:** `ServiceDeleteDialog.jsx` was traced as the existing pattern for clean backend-guard surfacing. It distinguishes `SERVICE_HAS_ACTIVE_INCIDENTS` from the resolved-history cascade path, hides or relabels confirmation accordingly, and supplies only the second confirmation with `cascade=true` through `client/src/api/services.js`.
+- **Error contracts:** `validate.js` maps route-parameter failures to `400 INVALID_ID`; `findByIdOrThrow()` maps a valid but missing document to `404 NOT_FOUND`; centralized server errors use `{ success: false, error: { code, message, details } }`. The export implementation reuses those paths rather than introducing a parallel error format.
+
+### Planned-mode experience in this session
+
+Two approved CodeZero work items are recorded in the repository history:
+
+- `6b21197f64032c35505409c8` explained the lifecycle/timeline/MTTR logic and implemented the backend export endpoint. The implementation commit observed in `git log` is `76ab460` (`Implement export endpoint`).
+- `6b211b54a25f3964b64aee7a` covered the full-stack architecture trace, Download wiring, tests, verification runs, and this README rewrite.
+
+The second work item’s plan was submitted and approved before repository edits for that item began. Its task checkpoint commits observed in `git log` are:
+
+- `7484d1d` — Architecture walkthrough
+- `42c4a57` — Verify backend export endpoint and fix only if needed
+- `7bdbb50` — Wire Download .md button in PostmortemEditor
+- `e59e7d5` — Backend export integration tests
+- `3309a94` — Run npm test and npm run build
+
+The original frontend plan question attempted through the in-chat decision tool returned `Not authenticated`, so the saved-versus-draft Download assumption was recorded in the submitted plan for approval instead of being decided silently during implementation. The later user request explicitly required the Download button, removing that ambiguity for the implemented scope.
+
+### Repository state discovered before implementation
+
+At the start of the approved full-stack item, the backend endpoint and one backend export test already existed from the earlier approved work. The missing frontend piece was the Download action: `PostmortemEditor.jsx` had Copy and Save but no Download, and the JSON-oriented client `request()` helper could not return a Markdown blob. The implementation therefore added a dedicated download path while leaving Copy and Save unchanged.
+
+Commit `76ab460` is broader than the export endpoint alone: its observed `--stat` output includes unrelated or previously staged changes such as incident-filter UI work, screenshots, and other client/server files. This README does not attribute all files in that commit to the export task; the export-specific files identified by direct reads were `server/src/controllers/incidentController.js`, `server/src/routes/incidentRoutes.js`, and the export portion of `server/tests/incidents.test.js`.
 
 ---
 
-## 9. Specific CodeZero AI IDE Tasks & Independent Verification
+## 9. Specific CodeZero Tasks, Actual Outcomes & Independent Verification
 
-Execute these 4 activities inside VS Code using **CodeZero AI IDE (`frigga.code0`)** and fill in your observed outputs, diffs, and test results before pushing your final submission commit:
+### Task completed in this session — architecture trace
 
-### Task 1 — Backend Understanding & Extension (`server/src/services/analyticsService.js`, `incidentService.js`)
-- **Objective**: Use CodeZero **Understand (Code Graph)** and **Planned mode** to trace `routes/incidentRoutes.js` → `services/incidentService.js` → `services/analyticsService.js`, then add a `GET /api/incidents/:id/export` Markdown download endpoint (or `byTier` active incident breakdown in `/api/analytics/summary`).
-- **How CodeZero AI IDE helped**: *[Record how CodeZero mapped dependencies and gated edits in Planned mode]*
-- **What I independently verified**: *[Run `curl` against the endpoint, inspect `mongosh opsledger` counts, and run `npm run test:server`]*
-- **Final outcome**: *[Summarize final verified behavior & commit hash]*
+- **Files read:** `server/src/routes/incidentRoutes.js`, `server/src/services/incidentService.js`, `server/src/services/analyticsService.js`, `client/src/pages/IncidentDetailPage.jsx`, and `client/src/components/services/ServiceDeleteDialog.jsx`, plus the controller, constants, validators, middleware, models’ usage through services, API clients, Vite config, and Express app entry needed to verify the traced paths.
+- **Verified behaviour:** the transition map and timestamp clearing rules; timeline creation points; the MTTR `$facet` aggregation; the incident-detail component composition; and the two-stage service-delete guard/cascade contract.
+- **Outcome:** the walkthrough was presented to the user before the revised plan was submitted. Checkpoint commit: `7484d1d`.
 
-### Task 2 — Frontend Component Workflow (`client/src/components/incidents/PostmortemEditor.jsx`, `IncidentFilters.jsx`)
-- **Objective**: Use CodeZero with cross-folder context (`server/src/routes/incidentRoutes.js` + `client/src/components/incidents/`) in **Planned mode** to add a **"Download .md"** postmortem file export button in `PostmortemEditor.jsx` (or a quick-filter chip in `IncidentFilters.jsx`).
-- **How CodeZero AI IDE helped**: *[Record how CodeZero aligned frontend handlers with backend contracts]*
-- **What I independently verified**: *[Test in Chrome at `http://localhost:5173`, inspect DevTools Console/Network tab, hard-reload (`Cmd+R`), and verify Markdown output]*
-- **Final outcome**: *[Summarize final verified behavior & commit hash]*
+### Task completed in this session — backend Markdown export
 
-### Task 3 — Cross-Stack Debugging: Proxy, Validation & `409` Safe-Delete Flow
-- **Objective**: Use CodeZero's **Code Graph / Feature Map** to trace end-to-end error handling across `client/vite.config.js` (`/api` proxy `503 API_UNREACHABLE`), `server/src/middleware/validate.js` (`req.validated`), and `client/src/components/services/ServiceDeleteDialog.jsx` (`409` active vs resolved `?cascade=true`).
-- **How CodeZero AI IDE helped**: *[Record how CodeZero traced the proxy/middleware/dialog path]*
-- **What I independently verified**: *[Test `?status=open,bogus` → `400 VALIDATION_ERROR`, deleting `Checkout API` → `409 SERVICE_HAS_ACTIVE_INCIDENTS`, and cascade-deleting a test service with resolved incidents while confirming runbooks survive with `serviceId: null`]*
-- **Final outcome**: *[Summarize final verified behavior]*
+- **Endpoint:** `GET /api/incidents/:id/export`
+- **Files:** `server/src/routes/incidentRoutes.js` registers the route with `idParamSchema` validation; `server/src/controllers/incidentController.js` loads the incident through the existing service lookup, sorts timeline entries, includes available service/runbook/root-cause/action-item/resolution sections, and sends Markdown.
+- **Success contract:** HTTP `200`, `Content-Type: text/markdown`, and `Content-Disposition: attachment; filename="<incidentKey>-postmortem.md"`.
+- **Error contracts:** malformed IDs return `400 INVALID_ID`; well-formed missing IDs return `404 NOT_FOUND` in the standard JSON error envelope.
+- **Implementation commit:** `76ab460`.
+- **Later checkpoint:** `42c4a57` recorded the endpoint re-verification for the full-stack work item. No additional backend production fix was needed from the final test run.
 
-### Task 4 — Automated Test Expansion, Regression Check & Visual Git Review (`server/tests/`, `client/src/__tests__/`)
-- **Objective**: Use CodeZero **Planned mode** to add assertions covering your Task 1–2 changes in `server/tests/` and `client/src/__tests__/`, verify an intentional regression failure is caught by Vitest, and review/commit changes with CodeZero's **Visual Git** client.
-- **How CodeZero AI IDE helped**: *[Record how CodeZero wrote assertions and Visual Git helped inspect diffs]*
-- **What I independently verified**: *[Run `npm test`, temporarily break one rule to prove Vitest fails, revert via CodeZero Visual Git, and confirm `mongosh opsledger` dev seed data remains untouched]*
-- **Final outcome**: *[Summarize final verified counts & commit hash]*
+### Task completed in this session — frontend Download .md wiring
+
+- **API file:** `client/src/api/incidents.js` now exports `downloadIncidentPostmortem(id, fallbackFilename)`. It fetches the export endpoint directly, parses structured JSON errors into `ApiError`, returns a blob, and prefers the filename from `Content-Disposition` before using the caller-provided fallback.
+- **Editor file:** `client/src/components/incidents/PostmortemEditor.jsx` now shows **Download .md** beside **Copy Postmortem**. Download creates an object URL, clicks a temporary anchor, revokes the URL, disables itself while in flight, and shows success or failure through the toast system plus an inline error on failure.
+- **Style file:** `PostmortemEditor.module.css` adds `.headerActions` for the two header actions.
+- **Important semantic distinction:** Download exports the saved server postmortem and persisted timeline. Copy formats the editor’s current local draft, which may contain unsaved root-cause/action-item changes.
+- **Checkpoint commit:** `7bdbb50`.
+
+### Task completed in this session — backend integration tests
+
+- **File:** `server/tests/incidents.test.js`
+- **Coverage after this session’s edit:** the successful export test asserts the 200 status, Markdown content type, exact attachment filename, incident key/title, initial timeline message, root cause, and action item. A separate test asserts `400 INVALID_ID` for `/api/incidents/not-hex/export` and `404 NOT_FOUND` for a well-formed missing ObjectId, including `success: false` in each error body.
+- **Setup note actually encountered:** `rootCause` and `actionItems` are update fields, not create fields, so the fixture creates the incident first and then PATCHes those postmortem fields before exporting.
+- **Checkpoint commit:** `e59e7d5`.
+
+### Task completed in this session — frontend component tests
+
+- **File:** `client/src/__tests__/IncidentTriage.test.jsx`
+- **Mock change:** the existing `../api/incidents.js` mock now includes `downloadIncidentPostmortem`.
+- **Success test:** verifies the button renders, calls the helper with `inc-107` and `INC-107-postmortem.md`, creates/revokes the object URL, clicks the temporary anchor in jsdom-safe form, and displays `Postmortem .md downloaded`.
+- **Failure test:** rejects the helper with a `404 NOT_FOUND` `ApiError`, verifies the backend message and `Download failed` toast appear, verifies no object URL is created, and verifies the button is re-enabled.
+- **Test-rendering corrections actually required:** the new tests render `ToastContainer` because `ToastProvider` stores toast state but does not itself render the visible list. The failure assertion uses `findAllByText` because the message intentionally appears in both the inline field error and the toast. These were test-only corrections; the final suite passed.
+- **Checkpoint commit:** `3309a94` (the test-file checkpoint recorded with the verification task).
+
+### Verification actually run in this session
+
+The following commands were run from the repository root after the implementation and test edits:
+
+```bash
+npm test
+npm run build
+```
+
+Final observed results:
+
+- **Server tests:** 5 test files passed, 27 tests passed:
+  - `incidents.test.js`: 8
+  - `services.test.js`: 7
+  - `runbooks.test.js`: 5
+  - `analytics.test.js`: 3
+  - `health.test.js`: 4
+- **Client tests:** 5 test files passed, 17 tests passed:
+  - `StatusBadge.test.jsx`: 3
+  - `IncidentFilters.test.jsx`: 2
+  - `ServiceDeleteDialog.test.jsx`: 2
+  - `DeclareIncidentModal.test.jsx`: 3
+  - `IncidentTriage.test.jsx`: 7
+- **Production build:** Vite `6.4.6` transformed 1,903 modules and completed successfully in 1.49 seconds, producing `dist/index.html` (0.43 kB), CSS (38.41 kB), and JavaScript (450.94 kB).
+
+Two earlier `npm test` attempts during this verification task failed only in the newly added component tests because the toast container was not rendered and then because the expected error text matched two intentional UI locations. Those failures were corrected in the test file and the final clean runs above are the results recorded here.
+
+### Work explicitly not performed in this session
+
+The following template activities were **not** performed as independent live experiments in this session and are not claimed as verified observations:
+
+- No intentional production-code regression was introduced and reverted to prove Vitest catches a deliberate failure.
+- No live browser session, DevTools Network/Console inspection, hard reload, or manual downloaded-file inspection was performed by the agent in this session.
+- No live `curl` request against a running development server was performed by the agent in this session; endpoint behaviour was verified through the automated integration suite.
+- No direct `mongosh` inspection of the development `opsledger` database was performed by the agent in this session.
+
+### What you should independently verify
+
+Please perform and record these checks yourself before relying on the feature or submitting the repository:
+
+1. Start MongoDB and the development stack from the repository root, then request a real incident export with `curl -i http://127.0.0.1:5050/api/incidents/<id>/export`; confirm the status, `text/markdown` content type, exact attachment filename, and Markdown body.
+2. Repeat the live request with a malformed ID and a well-formed missing ObjectId; confirm `400 INVALID_ID` and `404 NOT_FOUND`, respectively, in the standard `{ success: false, error: { code, message } }` envelope.
+3. Open an incident in the browser, edit—but do not save—the postmortem draft, and use **Download .md**; confirm the downloaded file reflects the saved server state rather than the unsaved draft. Then save the draft, download again, and confirm the saved changes appear.
+4. Inspect the browser download itself: filename should be `<incidentKey>-postmortem.md`, and the content should include the incident header and chronological timeline.
+5. Exercise the failure presentation in the real UI if practical (for example, download after deleting the incident through another session) and confirm the user sees a clear error toast/inline message and no misleading successful download.
+6. Rerun `npm test` and `npm run build` from the repository root on your machine and compare the counts with the results recorded above: server 27, client 17, and a successful Vite build.
+7. Review the Visual Git diff and commit history yourself, especially work items `6b21197f64032c35505409c8` and `6b211b54a25f3964b64aee7a`, and note that commit `76ab460` contains a broader file set than the export-specific endpoint files.
+8. Confirm the development database still contains the intended seed/demo data and that backend tests continue to use the isolated `opsledger_test` database.
+9. If you want the original template’s regression experiment, perform it separately: deliberately break one covered assertion or rule, run the targeted suite to observe the failure, then revert only that intentional change and rerun the suite cleanly.
+
 
 ---
 

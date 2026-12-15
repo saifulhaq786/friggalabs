@@ -43,6 +43,9 @@ export async function listIncidents(query) {
   if (query.runbookId) {
     filter.runbookId = query.runbookId;
   }
+  if (query.assignee) {
+    filter.assignee = buildSearchRegex(query.assignee);
+  }
   if (query.q) {
     const regex = buildSearchRegex(query.q);
     filter.$or = [

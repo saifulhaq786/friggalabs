@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useSearchParams } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,10 +11,13 @@ const SERVICES = [
 
 function UrlSyncedFilterHarness() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
   const location = useLocation();
 
   const values = {
     q: searchParams.get('q') || '',
+    assignee: searchParams.get('assignee') || '',
     status: searchParams.get('status') || '',
     severity: searchParams.get('severity') || '',
     serviceId: searchParams.get('serviceId') || '',
@@ -21,12 +25,13 @@ function UrlSyncedFilterHarness() {
   };
 
   const handleFilterChange = (key, value) => {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(searchParamsRef.current);
     if (!value || (key === 'sort' && value === '-startedAt')) {
       next.delete(key);
     } else {
       next.set(key, value);
     }
+    searchParamsRef.current = next;
     setSearchParams(next);
   };
 
@@ -106,6 +111,9 @@ describe('IncidentFilters', () => {
     fireEvent.change(screen.getByLabelText('Search'), {
       target: { value: 'INC-107' },
     });
+    fireEvent.change(screen.getByLabelText('Assignee'), {
+      target: { value: 'Maya' },
+    });
 
     act(() => {
       vi.advanceTimersByTime(250);
@@ -118,12 +126,14 @@ describe('IncidentFilters', () => {
     expect(params.get('serviceId')).toBe('svc-1');
     expect(params.get('sort')).toBe('severity,-startedAt');
     expect(params.get('q')).toBe('INC-107');
+    expect(params.get('assignee')).toBe('Maya');
 
     expect(clearBtn).toBeEnabled();
     fireEvent.click(clearBtn);
 
     expect(screen.getByTestId('query-output').textContent).toBe('');
     expect(screen.getByLabelText('Search')).toHaveValue('');
+    expect(screen.getByLabelText('Assignee')).toHaveValue('');
     expect(clearBtn).toBeDisabled();
   });
 });

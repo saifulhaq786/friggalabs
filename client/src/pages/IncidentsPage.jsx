@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { listIncidents } from '../api/incidents.js';
@@ -17,10 +17,13 @@ import styles from './IncidentsPage.module.css';
 export function IncidentsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
   const [declareOpen, setDeclareOpen] = useState(false);
 
   const filters = {
     q: searchParams.get('q') || '',
+    assignee: searchParams.get('assignee') || '',
     status: searchParams.get('status') || '',
     severity: searchParams.get('severity') || '',
     serviceId: searchParams.get('serviceId') || '',
@@ -41,6 +44,7 @@ export function IncidentsPage() {
       listIncidents(
         {
           q: filters.q,
+          assignee: filters.assignee,
           status: filters.status,
           severity: filters.severity,
           serviceId: filters.serviceId,
@@ -50,7 +54,15 @@ export function IncidentsPage() {
         },
         signal
       ),
-    [filters.q, filters.status, filters.severity, filters.serviceId, filters.sort, filters.page]
+    [
+      filters.q,
+      filters.assignee,
+      filters.status,
+      filters.severity,
+      filters.serviceId,
+      filters.sort,
+      filters.page,
+    ]
   );
 
   const incidents = incidentsRes?.items || [];
@@ -59,17 +71,19 @@ export function IncidentsPage() {
   const runbooks = lookupData?.runbooks || [];
 
   const handleFilterChange = (key, value) => {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(searchParamsRef.current);
     if (!value || (key === 'sort' && value === '-startedAt')) {
       next.delete(key);
     } else {
       next.set(key, value);
     }
     next.delete('page');
+    searchParamsRef.current = next;
     setSearchParams(next);
   };
 
   const handleReset = () => {
+    searchParamsRef.current = new URLSearchParams();
     setSearchParams({});
   };
 
@@ -83,7 +97,9 @@ export function IncidentsPage() {
     setSearchParams(next);
   };
 
-  const hasFilters = Boolean(filters.q || filters.status || filters.severity || filters.serviceId);
+  const hasFilters = Boolean(
+    filters.q || filters.assignee || filters.status || filters.severity || filters.serviceId
+  );
 
   return (
     <div>

@@ -96,12 +96,14 @@ describe('Incidents API (/api/incidents)', () => {
     const sev1 = await createIncidentFixture(service._id, {
       title: 'Checkout hard outage',
       severity: 'sev1',
+      assignee: 'Maya Chen',
       runbookId: runbook._id,
       startedAt: '2026-12-15T10:00:00.000Z',
     });
     const sev2 = await createIncidentFixture(service._id, {
       title: 'Auth latency degradation',
       severity: 'sev2',
+      assignee: 'Saiful Haq',
       startedAt: '2026-12-15T11:00:00.000Z',
     });
     await request(app)
@@ -128,6 +130,11 @@ describe('Incidents API (/api/incidents)', () => {
     expect(searchByKey.status).toBe(200);
     expect(searchByKey.body.data).toHaveLength(1);
     expect(searchByKey.body.data[0]._id).toBe(sev1._id);
+
+    const filterByAssignee = await request(app).get('/api/incidents?assignee=maya');
+    expect(filterByAssignee.status).toBe(200);
+    expect(filterByAssignee.body.data).toHaveLength(1);
+    expect(filterByAssignee.body.data[0]._id).toBe(sev1._id);
 
     const detailRes = await request(app).get(`/api/incidents/${sev1._id}`);
     expect(detailRes.status).toBe(200);
@@ -320,5 +327,41 @@ describe('Incidents API (/api/incidents)', () => {
 
     const getDeleted = await request(app).get(`/api/incidents/${incident._id}`);
     expect(getDeleted.status).toBe(404);
+  });
+
+  it('GET /api/incidents/:id/export returns markdown postmortem download with timeline, root cause, and action items', async () => {
+    const service = await createServiceFixture();
+    const incident = await createIncidentFixture(service._id, {
+      title: 'Exportable outage',
+    });
+    await request(app)
+      .patch(`/api/incidents/${incident._id}`)
+      .send({
+        rootCause: 'Pool exhaustion',
+        actionItems: [{ text: 'Fix pool timeout', owner: 'Maya Chen', done: false }],
+        author: 'Maya Chen',
+      });
+
+    const res = await request(app).get(`/api/incidents/${incident._id}/export`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/markdown');
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="${incident.incidentKey}-postmortem.md"`
+    );
+    expect(res.text).toContain(`# Incident ${incident.incidentKey}`);
+    expect(res.text).toContain('**Title:** Exportable outage');
+    expect(res.text).toContain('Timeline');
+    expect(res.text).toContain('Pool exhaustion');
+    expect(res.text).toContain('Fix pool timeout');
+
+    const badIdRes = await request(app).get('/api/incidents/not-hex/export');
+    expect(badIdRes.status).toBe(400);
+    expect(badIdRes.body.error.code).toBe('INVALID_ID');
+
+    const missingRes = await request(app).get(
+      `/api/incidents/${VALID_MISSING_OBJECT_ID}/export`
+    );
+    expect(missingRes.status).toBe(404);
+    expect(missingRes.body.error.code).toBe('NOT_FOUND');
   });
 });

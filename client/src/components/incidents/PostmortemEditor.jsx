@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { Copy, Plus, Save, Trash2 } from 'lucide-react';
 import { updateIncident } from '../../api/incidents.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { formatPostmortemMarkdown } from '../../utils/markdownChecklist.js';
 import styles from './PostmortemEditor.module.css';
 
 function normalizeActionItems(items) {
@@ -44,6 +45,20 @@ export function PostmortemEditor({ incident, onUpdated }) {
 
   const handleRemoveItem = (index) => {
     setActionItems((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleCopyMarkdown = async () => {
+    const markdown = formatPostmortemMarkdown(incident, rootCause, actionItems);
+    try {
+      await navigator.clipboard.writeText(markdown);
+      showToast({ title: 'Postmortem Markdown copied', variant: 'success' });
+    } catch {
+      showToast({
+        title: 'Copy failed',
+        message: 'Clipboard access was blocked by the browser.',
+        variant: 'error',
+      });
+    }
   };
 
   const handleSave = async (event) => {
@@ -92,6 +107,14 @@ export function PostmortemEditor({ incident, onUpdated }) {
               : 'Record findings and follow-up action items as they emerge.'}
           </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={handleCopyMarkdown}
+        >
+          <Copy size={13} aria-hidden="true" />
+          <span>Copy Postmortem</span>
+        </button>
       </div>
 
       <form className="form-stack" onSubmit={handleSave} noValidate>

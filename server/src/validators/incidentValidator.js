@@ -89,6 +89,7 @@ export const listIncidentsQuerySchema = z.object({
   severity: csvEnumQuery(INCIDENT_SEVERITIES, 'severity'),
   serviceId: objectIdSchema.optional(),
   runbookId: objectIdSchema.optional(),
+  assignee: z.string().trim().max(80).optional(),
   q: z.string().trim().max(120).optional(),
   sort: csvSortQuery(INCIDENT_SORT_FIELDS, '-startedAt'),
   ...paginationQueryFields,

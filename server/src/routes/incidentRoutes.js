@@ -51,6 +51,12 @@ router.post(
   asyncHandler(incidentController.appendTimelineEntry)
 );
 
+router.get(
+  '/:id/export',
+  validate({ params: idParamSchema }),
+  asyncHandler(incidentController.exportIncidentPostmortem)
+);
+
 router.delete(
   '/:id',
   validate({ params: idParamSchema }),

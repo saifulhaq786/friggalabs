@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
@@ -34,6 +34,8 @@ export function RunbooksPage() {
   const { showToast } = useToast();
   const baseId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
 
   const [qInput, setQInput] = useState(searchParams.get('q') || '');
   const debouncedQ = useDebounce(qInput, 250);
@@ -113,17 +115,19 @@ export function RunbooksPage() {
   }, 0);
 
   const updateQueryParam = (key, value) => {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(searchParamsRef.current);
     if (!value) {
       next.delete(key);
     } else {
       next.set(key, value);
     }
+    searchParamsRef.current = next;
     setSearchParams(next);
   };
 
   const handleResetFilters = () => {
     setQInput('');
+    searchParamsRef.current = new URLSearchParams();
     setSearchParams({});
   };
 

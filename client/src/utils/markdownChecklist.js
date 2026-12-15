@@ -44,3 +44,37 @@ export function formatChecklistForCopy(title, steps = [], checkedMap = {}, fallb
 
   return title ? `# ${title}\n\n${lines.join('\n')}` : lines.join('\n');
 }
+
+/**
+ * Formats an incident postmortem report as Markdown for clipboard export.
+ */
+export function formatPostmortemMarkdown(incident, rootCause = '', actionItems = []) {
+  const serviceName = incident.service?.name || 'Unknown service';
+  const severityLabel = String(incident.severity || 'sev3').toUpperCase();
+  const lines = [
+    `# Postmortem: ${incident.incidentKey} — ${incident.title}`,
+    '',
+    `- **Service:** ${serviceName}`,
+    `- **Severity:** ${severityLabel}`,
+    `- **Status:** ${incident.status}`,
+    `- **Assignee:** ${incident.assignee || 'Unassigned'}`,
+  ];
+
+  if (incident.resolutionMinutes !== null && incident.resolutionMinutes !== undefined) {
+    lines.push(`- **Resolution Time:** ${incident.resolutionMinutes} min`);
+  }
+
+  lines.push('', '## Root Cause', rootCause.trim() || '_Pending root cause analysis._', '', '## Follow-up Action Items');
+
+  const validItems = actionItems.filter((item) => item?.text?.trim());
+  if (validItems.length === 0) {
+    lines.push('_No follow-up action items recorded._');
+  } else {
+    for (const item of validItems) {
+      const ownerSuffix = item.owner?.trim() ? ` _(Owner: ${item.owner.trim()})_` : '';
+      lines.push(`- [${item.done ? 'x' : ' '}] ${item.text.trim()}${ownerSuffix}`);
+    }
+  }
+
+  return lines.join('\n');
+}

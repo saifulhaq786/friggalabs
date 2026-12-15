@@ -181,9 +181,14 @@ describe('Incident Triage Workflows', () => {
     expect(onUpdated).toHaveBeenCalled();
   });
 
-  it('PostmortemEditor validates structured actionItems and saves rootCause + actionItems', async () => {
+  it('PostmortemEditor validates structured actionItems, saves rootCause + actionItems, and copies Markdown', async () => {
     const user = userEvent.setup();
-    const incident = buildIncident({ status: 'mitigated' });
+    const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const incident = buildIncident({
+      status: 'mitigated',
+      assignee: 'Saiful Haq',
+      resolutionMinutes: 35,
+    });
     const onUpdated = vi.fn();
 
     vi.mocked(incidentsApi.updateIncident).mockResolvedValueOnce({
@@ -212,6 +217,26 @@ describe('Incident Triage Workflows', () => {
       'Configure Redis idleTimeoutMillis'
     );
     await user.click(screen.getByLabelText('Mark action item 1 done'));
+
+    await user.click(screen.getByRole('button', { name: /copy postmortem/i }));
+    expect(writeTextSpy).toHaveBeenCalledWith(
+      [
+        '# Postmortem: INC-107 — Checkout API 503 errors',
+        '',
+        '- **Service:** Checkout API',
+        '- **Severity:** SEV1',
+        '- **Status:** mitigated',
+        '- **Assignee:** Saiful Haq',
+        '- **Resolution Time:** 35 min',
+        '',
+        '## Root Cause',
+        'Missing idle connection timeout',
+        '',
+        '## Follow-up Action Items',
+        '- [x] Configure Redis idleTimeoutMillis _(Owner: Saiful)_',
+      ].join('\n')
+    );
+
     await user.click(screen.getByRole('button', { name: /save postmortem/i }));
 
     await waitFor(() => {

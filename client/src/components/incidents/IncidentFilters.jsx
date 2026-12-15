@@ -6,41 +6,56 @@ import styles from './IncidentFilters.module.css';
  * URL-synced filter bar for incidents with 250ms debounced search query.
  */
 export function IncidentFilters({
-  values = { q: '', status: '', severity: '', serviceId: '', sort: '-startedAt' },
+  values = {
+    q: '',
+    assignee: '',
+    status: '',
+    severity: '',
+    serviceId: '',
+    sort: '-startedAt',
+  },
   services = [],
   onFilterChange,
   onReset,
 }) {
   const baseId = useId();
   const [qInput, setQInput] = useState(values.q || '');
-  const timerRef = useRef(null);
+  const [assigneeInput, setAssigneeInput] = useState(values.assignee || '');
+  const timersRef = useRef({});
 
   useEffect(() => {
     setQInput(values.q || '');
   }, [values.q]);
 
   useEffect(() => {
+    setAssigneeInput(values.assignee || '');
+  }, [values.assignee]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
     return () => {
-      clearTimeout(timerRef.current);
+      Object.values(timers).forEach(clearTimeout);
     };
   }, []);
 
-  const handleQueryChange = (nextValue) => {
-    setQInput(nextValue);
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      onFilterChange?.('q', nextValue);
+  const scheduleFilterUpdate = (key, nextValue, setLocalValue) => {
+    setLocalValue(nextValue);
+    clearTimeout(timersRef.current[key]);
+    timersRef.current[key] = setTimeout(() => {
+      onFilterChange?.(key, nextValue);
     }, 250);
   };
 
   const handleResetClick = () => {
-    clearTimeout(timerRef.current);
+    Object.values(timersRef.current).forEach(clearTimeout);
     setQInput('');
+    setAssigneeInput('');
     onReset?.();
   };
 
   const hasActiveFilters = Boolean(
     qInput ||
+      assigneeInput ||
       values.status ||
       values.severity ||
       values.serviceId ||
@@ -62,10 +77,25 @@ export function IncidentFilters({
               type="search"
               className={`form-control ${styles.searchInput}`}
               value={qInput}
-              onChange={(e) => handleQueryChange(e.target.value)}
+              onChange={(e) => scheduleFilterUpdate('q', e.target.value, setQInput)}
               placeholder="Search key, title, summary…"
             />
           </div>
+        </div>
+
+        <div className={styles.field}>
+          <label htmlFor={`${baseId}-assignee`} className={styles.label}>
+            Assignee
+          </label>
+          <input
+            id={`${baseId}-assignee`}
+            name="assignee"
+            type="text"
+            className="form-control"
+            value={assigneeInput}
+            onChange={(e) => scheduleFilterUpdate('assignee', e.target.value, setAssigneeInput)}
+            placeholder="Filter commander…"
+          />
         </div>
 
         <div className={styles.field}>

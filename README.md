@@ -37,11 +37,11 @@ During production incidents, small teams frequently lose critical operational co
   - Prioritized active incidents queue (`severity` ascending, `startedAt` descending) and Service Health Pulse strip.
   - Quick **Declare Incident** modal with optional automatic service health update (`updateServiceHealth`).
 - **Incident Management & Triage (`/incidents`, `/incidents/:id`)**
-  - URL-synced search and multi-filter bar (250ms debounced text query, CSV multi-status/severity filters, service filter, sort order).
+  - URL-synced search and multi-filter bar (250ms debounced text query and `assignee` filter, CSV multi-status/severity filters, service filter, sort order).
   - Sequential human-readable keys (`INC-101`, `INC-102`, ...) backed by an atomic MongoDB `Counter`.
   - Strict state machine (`open → investigating → mitigated → resolved`, plus controlled regression/reopen paths) with automatic `mitigatedAt` / `resolvedAt` bookkeeping and timeline audit entries.
   - Chronological timeline supporting operator notes, status-change audit logs, and runbook application logs.
-  - Structured postmortem editor (`rootCause` + `actionItems` with `text`, `owner`, `done` state).
+  - Structured postmortem editor (`rootCause` + `actionItems` with `text`, `owner`, `done` state) and one-click **Copy Postmortem** Markdown export.
   - Slide-over / sticky **Runbook Drawer** with searchable picker, interactive per-incident checklist persisted in `localStorage`, **Copy Checklist**, and **Log Runbook Applied**.
 - **Services Catalog (`/services`)**
   - Filterable grid by health status, tier, environment, and search query, showing live open incident and runbook counts.
@@ -64,7 +64,7 @@ During production incidents, small teams frequently lose critical operational co
 | **Frontend** | React `^18.3.1`, Vite `^6.0.6`, React Router `^6.28.1`, `lucide-react`, `react-markdown` + `remark-gfm` |
 | **Styling** | CSS Custom Properties (`tokens.css`) + CSS Modules (`*.module.css`) |
 | **Testing** | Vitest `^2.1.8`, Supertest `^7.0.0`, React Testing Library `^16.1.0`, `jsdom` |
-| **Dev Tooling** | `concurrently`, `node --watch`, Code0 (`frigga.code0`) VS Code Extension |
+| **Dev Tooling** | `concurrently`, `node --watch`, [CodeZero AI IDE (`frigga.code0`)](https://marketplace.visualstudio.com/items?itemName=frigga.code0) VS Code Extension |
 
 ---
 
@@ -135,7 +135,7 @@ friggalabs/
 - `GET /api/analytics/summary` — Active incident totals, `SEV1/SEV2` count, impacted services, and `mttrMinutes` (`null` when 0 resolved)
 - `GET/POST /api/services`, `GET/PATCH/DELETE /api/services/:id` — Service CRUD, nested active incidents & runbooks on `:id`, and dual `409` delete protection (`?cascade=true` for resolved history only)
 - `GET/POST /api/runbooks`, `GET/PATCH/DELETE /api/runbooks/:id` — Runbook CRUD, `serviceId=null` global filter, `meta.availableTags`, and incident unlink on delete
-- `GET/POST /api/incidents`, `GET/PATCH/DELETE /api/incidents/:id` — Paginated filtering (`status`, `severity`, `serviceId`, `q`, `sort`), metadata/postmortem updates (`status` rejected via `400 USE_STATUS_ENDPOINT`)
+- `GET/POST /api/incidents`, `GET/PATCH/DELETE /api/incidents/:id` — Paginated filtering (`status`, `severity`, `serviceId`, `runbookId`, `assignee`, `q`, `sort`), metadata/postmortem updates (`status` rejected via `400 USE_STATUS_ENDPOINT`)
 - `PATCH /api/incidents/:id/status` — Enforces `ALLOWED_TRANSITIONS`, updates `mitigatedAt` / `resolvedAt`, optionally updates `Service.healthStatus`, appends `status_change` entry
 - `POST /api/incidents/:id/timeline` — Appends `note` or `runbook_applied` timeline events
 
@@ -232,52 +232,57 @@ npm run test:client   # 5 test files, 15 component/workflow tests
 
 ## 7. Screenshots & Demonstration
 
-> **TODO before submission:** Start `npm run dev` from the repository root, walk through the core workflows at `http://localhost:5173`, capture 4 screenshots under `docs/screenshots/`, and uncomment the image tags below (plus add any short demo recording link if recorded).
-
 1. **Overview Dashboard (`/`)** — KPI cards, active incident queue, and Service Health Pulse
-   <!-- ![Overview Dashboard](docs/screenshots/01-dashboard.png) -->
-2. **Incident Triage & Runbook Drawer (`/incidents/:id`)** — status bar, timeline, `RunbookDrawer` checklist, and postmortem editor
-   <!-- ![Incident Triage & Runbook Drawer](docs/screenshots/02-incident-detail.png) -->
-3. **Services Catalog & Safe-Delete Guard (`/services`)** — service cards, inspector drawer, and `409` active-incident guard
-   <!-- ![Services Catalog & Safe-Delete Guard](docs/screenshots/03-services.png) -->
-4. **Runbooks Library (`/runbooks`)** — GFM checklist preview and split Write/Preview editor
-   <!-- ![Runbooks Library](docs/screenshots/04-runbooks.png) -->
+
+   ![Overview Dashboard](docs/screenshots/01-dashboard.png)
+
+2. **Incident Triage & Runbook Drawer (`/incidents/:id`)** — status bar, audit timeline, and `RunbookDrawer` checklist
+
+   ![Incident Triage & Runbook Drawer](docs/screenshots/02-incident-detail.png)
+
+3. **Services Catalog (`/services`)** — service cards, active incident counts, and health/tier badges
+
+   ![Services Catalog](docs/screenshots/03-services.png)
+
+4. **Runbooks Library (`/runbooks`)** — tag filters, Markdown preview, and interactive recovery checklist
+
+   ![Runbooks Library](docs/screenshots/04-runbooks.png)
 
 ---
 
-## 8. AI Development Experience (Code0)
+## 8. AI Development Experience (CodeZero AI IDE / `frigga.code0`)
 
-> **TODO before submission:** Open this repository in VS Code with the [Code0 (`frigga.code0`)](https://marketplace.visualstudio.com/items?itemName=frigga.code0) extension enabled, perform the 4 hands-on activities below, and summarize your experience here in your own words (how Code0's Code Graph / Planned mode / visual Git assisted you and how you verified every change).
+> **TODO before final submission:** [CodeZero AI IDE (`frigga.code0`)](https://marketplace.visualstudio.com/items?itemName=frigga.code0) is installed in VS Code. Open this workspace in VS Code, connect an OpenRouter key or local coding agent CLI in CodeZero settings, run the 4 activities below using **Understand (Code Graph)**, **Planned mode**, and **Visual Git**, and summarize your firsthand experience here.
 
 ---
 
-## 9. Specific Code0 Tasks & Independent Verification
+## 9. Specific CodeZero AI IDE Tasks & Independent Verification
 
-Execute these 4 concrete activities in VS Code using **Code0 (`frigga.code0`)** and fill in your observed verification outputs before pushing to GitHub:
+Execute these 4 activities inside VS Code using **CodeZero AI IDE (`frigga.code0`)** and fill in your observed outputs, diffs, and test results before pushing your final submission commit:
 
-### Task 1 — Incident State Machine & MTTR Validation (`server/src/services/incidentService.js`, `analyticsService.js`)
-- **Objective**: Use Code0 to inspect and/or extend the incident transition rules (`ALLOWED_TRANSITIONS`) and MTTR calculation (`getAnalyticsSummary`), verifying edge cases (reopening a resolved incident clears `resolvedAt`; zero resolved incidents returns `mttrMinutes: null`).
-- **How Code0 helped**: *[Fill in from your Code0 session]*
-- **What I independently verified**: *[Run `curl` against `PATCH /api/incidents/:id/status` for valid & invalid `409` transitions, verify `mongosh opsledger` timeline state, and run `npm run test:server`]*
+### Task 1 — Backend Understanding & Extension (`server/src/services/analyticsService.js`, `incidentService.js`)
+- **Objective**: Use CodeZero **Understand (Code Graph)** and **Planned mode** to trace `routes/incidentRoutes.js` → `services/incidentService.js` → `services/analyticsService.js`, then add a `GET /api/incidents/:id/export` Markdown download endpoint (or `byTier` active incident breakdown in `/api/analytics/summary`).
+- **How CodeZero AI IDE helped**: *[Record how CodeZero mapped dependencies and gated edits in Planned mode]*
+- **What I independently verified**: *[Run `curl` against the endpoint, inspect `mongosh opsledger` counts, and run `npm run test:server`]*
+- **Final outcome**: *[Summarize final verified behavior & commit hash]*
+
+### Task 2 — Frontend Component Workflow (`client/src/components/incidents/PostmortemEditor.jsx`, `IncidentFilters.jsx`)
+- **Objective**: Use CodeZero with cross-folder context (`server/src/routes/incidentRoutes.js` + `client/src/components/incidents/`) in **Planned mode** to add a **"Download .md"** postmortem file export button in `PostmortemEditor.jsx` (or a quick-filter chip in `IncidentFilters.jsx`).
+- **How CodeZero AI IDE helped**: *[Record how CodeZero aligned frontend handlers with backend contracts]*
+- **What I independently verified**: *[Test in Chrome at `http://localhost:5173`, inspect DevTools Console/Network tab, hard-reload (`Cmd+R`), and verify Markdown output]*
+- **Final outcome**: *[Summarize final verified behavior & commit hash]*
+
+### Task 3 — Cross-Stack Debugging: Proxy, Validation & `409` Safe-Delete Flow
+- **Objective**: Use CodeZero's **Code Graph / Feature Map** to trace end-to-end error handling across `client/vite.config.js` (`/api` proxy `503 API_UNREACHABLE`), `server/src/middleware/validate.js` (`req.validated`), and `client/src/components/services/ServiceDeleteDialog.jsx` (`409` active vs resolved `?cascade=true`).
+- **How CodeZero AI IDE helped**: *[Record how CodeZero traced the proxy/middleware/dialog path]*
+- **What I independently verified**: *[Test `?status=open,bogus` → `400 VALIDATION_ERROR`, deleting `Checkout API` → `409 SERVICE_HAS_ACTIVE_INCIDENTS`, and cascade-deleting a test service with resolved incidents while confirming runbooks survive with `serviceId: null`]*
 - **Final outcome**: *[Summarize final verified behavior]*
 
-### Task 2 — Incident Triage Detail & `RunbookDrawer` Workflow (`client/src/pages/IncidentDetailPage.jsx`, `client/src/components/incidents/RunbookDrawer.jsx`)
-- **Objective**: Use Code0 cross-file context between `server/src/validators/incidentValidator.js` and `client/src/components/incidents/` to inspect/refine the `RunbookDrawer` checklist (`useChecklistState`) and `"Log Runbook Applied"` timeline flow.
-- **How Code0 helped**: *[Fill in from your Code0 session]*
-- **What I independently verified**: *[Check Chrome DevTools Network payloads for `POST /api/incidents/:id/timeline`, hard-reload persistence (`localStorage` + MongoDB), and Markdown XSS safety]*
-- **Final outcome**: *[Summarize final verified behavior]*
-
-### Task 3 — Cross-Stack Debugging: Proxy, Query Validation & `409` Safe-Delete Flow
-- **Objective**: Use Code0 to trace the end-to-end flow across `client/vite.config.js` (`/api` → `127.0.0.1:5050`), `server/src/middleware/validate.js` (`req.validated`), and `client/src/components/services/ServiceDeleteDialog.jsx` (`409` active vs resolved `?cascade=true`).
-- **How Code0 helped**: *[Fill in from your Code0 session]*
-- **What I independently verified**: *[Test `?status=open,bogus` → `400 VALIDATION_ERROR`, deleting `Checkout API` → `409 SERVICE_HAS_ACTIVE_INCIDENTS`, and cascade-deleting a service with only resolved incidents while confirming linked runbooks survive with `serviceId: null`]*
-- **Final outcome**: *[Summarize final verified behavior]*
-
-### Task 4 — Automated Test Coverage & Regression Verification (`server/tests/`, `client/src/__tests__/`)
-- **Objective**: Use Code0 to audit/expand edge-case assertions in `incidents.test.js`, `analytics.test.js`, or `IncidentTriage.test.jsx`, and verify an intentional regression mutation is caught by the test suite.
-- **How Code0 helped**: *[Fill in from your Code0 session]*
-- **What I independently verified**: *[Run `npm test` (`25` backend + `15` frontend tests), temporarily mutate an assertion/rule to verify failure, revert via Code0 visual Git diff, and confirm `mongosh opsledger` dev seed counts remain untouched]*
-- **Final outcome**: *[Summarize final verified behavior]*
+### Task 4 — Automated Test Expansion, Regression Check & Visual Git Review (`server/tests/`, `client/src/__tests__/`)
+- **Objective**: Use CodeZero **Planned mode** to add assertions covering your Task 1–2 changes in `server/tests/` and `client/src/__tests__/`, verify an intentional regression failure is caught by Vitest, and review/commit changes with CodeZero's **Visual Git** client.
+- **How CodeZero AI IDE helped**: *[Record how CodeZero wrote assertions and Visual Git helped inspect diffs]*
+- **What I independently verified**: *[Run `npm test`, temporarily break one rule to prove Vitest fails, revert via CodeZero Visual Git, and confirm `mongosh opsledger` dev seed data remains untouched]*
+- **Final outcome**: *[Summarize final verified counts & commit hash]*
 
 ---
 

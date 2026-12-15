@@ -350,18 +350,22 @@ describe('Incidents API (/api/incidents)', () => {
     );
     expect(res.text).toContain(`# Incident ${incident.incidentKey}`);
     expect(res.text).toContain('**Title:** Exportable outage');
-    expect(res.text).toContain('Timeline');
+    expect(res.text).toContain('Incident declared with status open');
     expect(res.text).toContain('Pool exhaustion');
     expect(res.text).toContain('Fix pool timeout');
+  });
 
+  it('GET /api/incidents/:id/export returns 400 INVALID_ID for a malformed id and 404 NOT_FOUND for a missing incident', async () => {
     const badIdRes = await request(app).get('/api/incidents/not-hex/export');
     expect(badIdRes.status).toBe(400);
+    expect(badIdRes.body.success).toBe(false);
     expect(badIdRes.body.error.code).toBe('INVALID_ID');
 
     const missingRes = await request(app).get(
       `/api/incidents/${VALID_MISSING_OBJECT_ID}/export`
     );
     expect(missingRes.status).toBe(404);
+    expect(missingRes.body.success).toBe(false);
     expect(missingRes.body.error.code).toBe('NOT_FOUND');
   });
 });
